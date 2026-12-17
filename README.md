@@ -1,5 +1,7 @@
 # QuakeTwin
 
+Repository: https://github.com/karantzasstamatis/QuakeTwin
+
 A building-level earthquake damage model for Northern Athens, and a pre-registered
 survey-design experiment asking: how many buildings must be inspected before this
 model's risk ranking beats simply ranking by distance to the fault?
@@ -26,6 +28,12 @@ re-run on the real footprints.
 - `validation/protocol.py` — the validation toolkit: parameter freezing with a
   SHA-256 registry, Brier score and skill, reliability tables, leave-one-event-out
   cross-validation, and stratified sampling for the planned field survey
+- `scripts/dyfi_residuals.py` — the DYFI community-intensity residual analysis
+  (Section 8 of the paper): response-weighted regional means with bootstrap
+  confidence intervals, event-demeaned residuals, spatial correlation by
+  distance bin, and spatial block cross-validation. Note: the raw DYFI report
+  snapshot and model-predicted-intensity files needed to re-run this script are
+  not included here yet (see the paper's Data and Code Availability section).
 
 ## Model summary
 
