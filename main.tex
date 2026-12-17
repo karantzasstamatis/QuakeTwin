@@ -1,0 +1,639 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{fontspec}
+\setmainfont{FreeSerif}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage[font=small,labelfont=bf,labelsep=period]{caption}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\usepackage{float}
+\setlist{nosep,leftmargin=1.4em}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{10pt}{4pt}
+\titlespacing*{\subsection}{0pt}{8pt}{3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\newcommand{\confirm}[1]{{\color{red}\bfseries [CONFIRM: #1]}}
+\setlength{\emergencystretch}{3em}
+\newcommand{\Mw}{$M_\mathrm{w}$}
+\pagestyle{fancy}\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+
+\fancyhead[C]{\small\itshape This is a non-peer-reviewed preprint submitted to EarthArXiv.}
+\fancyfoot[C]{\thepage}
+\fancyfoot[R]{\small\color{red}DRAFT v4.0 --- resolve every highlighted item before posting}
+\renewcommand{\arraystretch}{1.1}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries How Many Buildings Must Be Surveyed?\\[3pt]\Large When a Building-Level Earthquake Damage Model Beats\\[2pt] Distance to the Fault in Northern Athens\par}
+\vspace{8pt}
+{\large Stamatis Karantzas\par}
+Athens College, Athens, Greece\\
+\texttt{karantzasstamatis@gmail.com}\par
+\vspace{4pt}
+Preprint, version 4.0 · December 2026
+\end{center}
+
+\begin{abstract}
+\noindent Building-level earthquake damage models promise to tell inspectors which buildings to check first, but the attributes that set a building's vulnerability are rarely observed. In Northern Athens, 94 of 24,199 building footprints record their number of storeys and none their construction year. We ask how many buildings must be surveyed before a building-level ranking finds more damaged buildings than ranking by distance to the fault. We use QuakeTwin, an open damage model that labels the provenance of every input and has been tested against five past earthquakes in France and Greece, with mixed results that we report in full. In a replica of the Marousi study area under an \Mw\ 6.4 Afidnai earthquake, distance places 2.7\% of the buildings that reach damage grade 3 or worse among the first 500 inspected, barely above a random order (2.1\%), and QuakeTwin without surveys does no better (2.6\%). QuakeTwin's ranking beats distance in every replica once about 400 buildings (1.7\%) are surveyed, 200 if construction eras cluster within blocks, and 50–100 if the regional stock data are biased. Surveying the buildings with the highest predicted damage first is 1.1–1.2 times as effective as a random survey. Even with every building surveyed, the first 500 inspections find only 29\% of damaged buildings, because shaking that varies within one earthquake over a few kilometres dominates; a variance decomposition shows that it supplies two thirds of the scenario uncertainty. Surveys therefore buy a large but bounded gain. We pre-register a test of the ranking on Italian building-level damage data and a field survey sized by these results. Code and data are released.
+\end{abstract}
+
+\section{Introduction}
+After a damaging earthquake, engineers inspect buildings to decide which are safe to use. Inspection capacity is limited, and in Greece inspections are made on request [19]: after the 2019 Athens earthquake the state inspection service tagged 1,354 buildings across 33 municipalities [19]. The order in which buildings are checked matters, and building-level digital twins promise to set it by ranking buildings on their probability of damage [30]. That promise depends on attributes that are rarely observed. In the Marousi study area of this paper, 94 of 24,199 OpenStreetMap footprints (0.39\%) record their number of storeys and none their construction year. Without them a model can only sample each building's typology from regional statistics, and Section~9.2 shows that its ranking then mostly reflects location.
+
+This paper asks a practical question: \textit{how many buildings must be surveyed before a building-level ranking finds more damaged buildings than the simplest alternative, ranking by distance to the fault?} The answer tells a municipality, or a field team, how large a survey must be before a building-level model is worth more than a map and a ruler, and how much any survey can achieve.
+
+The model is QuakeTwin, an open package that estimates EMS-98 damage-grade probabilities for every building in a scenario earthquake, labels the provenance of every input, regenerates every reported number with a script and has 29 automated tests. It began as a 50-building prototype for Ano Liosia and was developed in full for Le Teil, France, where detailed damage surveys exist [27, 26].
+
+The paper makes four contributions.
+\begin{enumerate}
+\item A damage model for 24,199 buildings in Northern Athens, with its tests against five past earthquakes reported in full, including where it fails (Sections 3–9).
+\item A survey experiment that gives the number of surveyed buildings at which the model's ranking beats distance, under three assumptions about how building types are distributed (Sections~\ref{sec:voi}–\ref{sec:voires}).
+\item A bound on what any pre-earthquake survey can achieve, set by shaking that varies within one earthquake, with its derivation (Section~\ref{sec:voires} and Appendix~\ref{app:var}).
+\item Pre-registered tests of the ranking on real building-level damage data and a field survey sized by the experiment (Section~\ref{sec:prereg}).
+\end{enumerate}
+
+\textbf{What is completed and what is not.} Sections 3–9 report a finished model and finished tests. Sections~\ref{sec:voi}–\ref{sec:disc} and Appendix~\ref{app:var} report completed computations on a replica of the study area built from the model's own statistics, not on the real footprints. Section~\ref{sec:prereg} is prospective and contains no results.
+
+\section{Related Work}
+\textbf{Macroseismic vulnerability.} The macroseismic method of Lagomarsino and Giovinazzi [20, 14], developed in the RISK-UE project, links EMS-98 intensity and a building vulnerability index $V$ to a mean damage grade, and has been applied widely in Europe because it needs only intensity and a typological description of buildings. Its parameters are tied to the EMS-98 vulnerability classes, which makes it a natural fit for regions where intensity relations are better established than ground-motion models for the local building stock.
+
+\textbf{Exposure models.} The 2020 European Seismic Risk Model (ESRM20) provides residential, commercial and industrial exposure for Europe at municipal resolution, derived for Greece from the 2011 census, with building classes in the GEM taxonomy [13]. Its fragility functions give the independent second estimate of Section~\ref{sec:esrm}, and its site-amplification model [31] is the natural next input.
+
+\textbf{Greek case studies.} The MASSIVE project produced vulnerability and risk maps for Athens and compared them with the post-earthquake inspection data of 1999 [18]. Kappos and co-workers developed hybrid vulnerability curves for the Greek building stock [17]. For Le Teil, Trevlopoulos et al.\ [27] compared alternative risk-model components against post-event inspections, and we use their survey distributions as the benchmark.
+
+\textbf{Attributes from imagery and digital twins.} Street-level images and deep learning can estimate building attributes for seismic risk [12, 15]. Urban digital twins for resilience couple a city model to simulation and monitoring [30, 29]. QuakeTwin is a scenario model that reports its uncertainty building by building and does not use live sensor data.
+
+\textbf{Surveys and inspection order.} After an earthquake, inspection teams cannot check every building at once, and in Greece buildings are inspected on request [19]. A model that ranks buildings by their probability of damage could direct inspections, but only if it knows something about individual buildings that a simpler ranking, such as distance to the fault, does not. Street-level and field surveys can supply those attributes [12, 15], at a cost per building. This paper asks how many such surveys are needed before a building-level ranking pays off.
+
+\begin{table}[t]
+\caption{Inputs and their provenance. Observed inputs are measured or mapped for the individual object, statistical inputs are public statistics applied to the object, modelled inputs are computed by QuakeTwin, and assumed values are chosen by us and varied in the sensitivity study.}
+\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+Input & Source & Class\\\midrule
+Building footprints (24,199) & OpenStreetMap snapshot, 3 Dec 2026 (ODbL), pinned by SHA-256 & Observed\\
+Storeys & OSM storey tag, 94 buildings (0.39\%) & Observed\\
+Construction year & OSM start date, none & ---\\
+Typology, code level, height class & ESRM20 residential exposure by municipality [13] & Statistical\\
+Municipality of each building & Nearest municipal centroid & Assumed\\
+Critical facilities & OSM (79 schools, 28 kindergartens, 3 colleges, 6 hospitals, 2 police, 1 town hall) & Observed\\
+Open spaces & OSM parks, gardens, pitches and squares (706 areas, 208 ha) & Observed\\
+Scenario sources & Published studies (Table~\ref{tab:scen}) & Observed / assumed\\
+Intensity & Two published equations, weights 0.5/0.5 & Modelled / assumed\\
+Variability $\tau$, $\phi$, range & 0.30, 0.65, 8.5\,km, as in the Le Teil model & Assumed, checked on 14 events\\
+Vulnerability $V$ & Typological values [14], modifiers & Modelled / assumed\\
+Site amplification & Not included (average site) & ---\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[t]
+\caption{ESRM20 residential building stock of the municipalities that receive buildings in the study box, and the number of OSM buildings assigned to each (nearest municipal centroid).}
+\small\centering
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Municipality & ESRM20 bldgs & OSM in box & mean $V$ & RC (\%) & Masonry (\%) & 6+ storeys (\%)\\\midrule
+Lykovrysi-Pefki & 3,521 & 7,534 & 0.421 & 97.2 & 2.7 & 6.0\\
+Marousi & 8,022 & 6,232 & 0.427 & 94.1 & 5.8 & 12.3\\
+Irakleio & 6,491 & 3,941 & 0.431 & 97.1 & 2.8 & 5.3\\
+Kifisia & 14,783 & 3,780 & 0.397 & 95.7 & 4.2 & 0.8\\
+Vrilissia & 3,668 & 1,877 & 0.384 & 97.5 & 2.5 & 2.1\\
+Metamorfosi & 4,146 & 685 & 0.431 & 96.5 & 3.4 & 3.5\\
+Penteli & 6,509 & 79 & 0.402 & 94.7 & 5.2 & 0.1\\
+Nea Ionia & 8,935 & 71 & 0.467 & 88.8 & 11.2 & 11.6\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Study Area and Data}
+The study area is the box 38.035–38.080\,°N, 23.770–23.830\,°E (about 5.0\,km $\times$ 5.3\,km) around Marousi in the northern suburbs of Athens. It covers most of Marousi and Lykovrysi-Pefki and parts of Irakleio, Kifisia, Vrilissia and Metamorfosi. Table~1 lists every input with its provenance class.
+
+\textbf{Observed attributes.} The footprint of every building is observed. OSM gives the number of storeys for 94 of 24,199 buildings and the construction year for none, and only 2.4\% of buildings carry a use other than the generic \texttt{building=yes}. Typology and seismic code level are never observed in open data for this area. They are sampled for each building in each realisation from the ESRM20 mix of the municipality.
+
+\textbf{Building stock.} Table~2 summarises the ESRM20 stock of the municipalities in the box. It is dominated by reinforced concrete (89–98\%), with masonry below 12\% and a mean vulnerability index of 0.38–0.47. Marousi has the largest share of buildings with six or more storeys (12.3\%). The OSM counts are not directly comparable with ESRM20, because OSM includes non-residential buildings, garages and annexes, and the box cuts municipalities. The nearest-centroid assignment also sends 7,534 OSM buildings to Lykovrysi-Pefki, whose ESRM20 residential stock is 3,521, which shows that municipal boundaries are needed (Section~\ref{sec:lim}).
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.7\linewidth]{fig/fig1.png}
+\caption{Architecture of the QuakeTwin package. Grey boxes are pinned input data, black boxes are package modules and blue boxes are outputs. The earlier code is kept unchanged in \texttt{legacy/}, and automated tests check that the package reproduces it.}
+\end{figure}
+
+\section{System Architecture}
+Figure~1 shows the architecture. Earlier QuakeTwin code is kept unchanged in a \texttt{legacy/} folder with file hashes, and the new package re-implements its equations in one place. Tests check that the new functions reproduce the legacy ones to $10^{-12}$ and that the vulnerability mapping is identical for all 149 ESRM20 taxonomy classes. Every run records its inputs (scenario, number of realisations, seed, intensity branch weights, distribution, parameter shifts). The package runs on Windows, macOS and Linux with NumPy, SciPy and pandas, and the dashboard adds Streamlit and pydeck.
+
+\section{Seismic Hazard Scenarios and Shaking}
+\textbf{Scenarios.} Table~\ref{tab:scen} lists the three scenarios. The Parnitha replay uses the relocated epicentre, magnitude and depth of Papadimitriou et al.\ [23]. The Afidnai scenario represents the 14\,km Afidnai fault north of Athens, for which Papanikolaou et al.\ [24] estimate an \Mw\ 6.4 event. We assume the epicentre lies at the approximate middle of the fault. The local \Mw\ 5.5 event under the study area is a stress test chosen by us. No scenario carries a probability.
+
+\begin{table}[h]
+\caption{Scenarios. Distance is from the centre of the study box.}\label{tab:scen}
+\small\centering
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Scenario & Kind & \Mw & Depth & Distance & Source\\\midrule
+Parnitha 1999 replay & historical & 6.0 & 8\,km & 21\,km WNW & [23]\\
+Afidnai fault & scenario & 6.4 & 8\,km & 13\,km NNE & [24], location assumed\\
+Local event & hypothetical & 5.5 & 8\,km & 0 & stress test\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Median intensity.} Two published intensity prediction equations (IPEs) form a two-branch logic tree with weights 0.5/0.5 (assumed). The Greek relation of Papazachos and Papaioannou [25] uses hypocentral distance $R=\sqrt{\Delta^2+h^2}$:
+\begin{equation}
+I = 1.43M_\mathrm{w} - 0.93 - 3.227\log_{10}(R/h) - 0.0033(R-h).
+\end{equation}
+The relation of Allen, Wald and Worden [11] for active crust uses rupture distance:
+\begin{equation}
+I = 3.950 + 0.913M_\mathrm{w} - 1.107\ln\sqrt{R_\mathrm{rup}^2 + \left(1+0.813\,e^{M_\mathrm{w}-5}\right)^2}.
+\end{equation}
+For the Greek scenarios $R_\mathrm{rup}$ is approximated from the epicentral distance with a rupture half-length $\tfrac12\sqrt{10^{M_\mathrm{w}-4}}$\,km. Intensities are in the Modified Mercalli scale and are treated as EMS-98 [22].
+
+\textbf{Variability.} Each realisation draws the IPE branch, an inter-event term $\eta\sim N(0,\tau^2)$ and a spatially correlated intra-event field $\varepsilon(x)$ with variance $\phi^2$ and correlation $\exp(-3h/8.5\,\mathrm{km})$ [16], on a 250\,m grid. The values $\tau=0.30$ and $\phi=0.65$ give a total of 0.72, the standard deviation of the Allen equation. Their split and the use of a correlation model derived for peak ground acceleration are assumptions.
+
+\textbf{Scope.} The hazard component is a scenario model with aleatory variability. It does not compute probabilistic seismic hazard, and it has no site amplification, so all buildings are treated as standing on an average site.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.82\linewidth]{fig/fig2.png}
+\caption{Probability of reaching or exceeding damage grades 1, 3 and 4 as a function of intensity, for two vulnerability indices, with the published beta distribution in blue and the binomial simplification in grey.}
+\end{figure}
+
+\section{Vulnerability Modelling}
+Each ESRM20 taxonomy class is mapped to a vulnerability index $V$ with the typological values of Giovinazzi and Lagomarsino [14] as used in the Le Teil model. Reinforced-concrete frames with no, low, moderate and high seismic code have $V=0.644$, 0.484, 0.404 and 0.324, and stone, brick and block masonry have 0.80, 0.74 and 0.62. The modifiers are $-0.06$ for dual frame–wall systems, $-0.10$ for wall systems, $+0.04$ for a soft storey, and a height modifier ($-0.02$ for low-rise to $+0.08$ for high-rise pre-code frames). The value 0.80 for Greek stone masonry and the modifiers are assumptions for review by a structural engineer.
+
+In every realisation each building receives a taxonomy class drawn from its municipality's ESRM20 mix. Where OSM gives the number of storeys, the draw is restricted to the matching height band (1, 2, 3–5 or 6+ storeys), and a test checks this. The epistemic uncertainty on $V$ is represented by a uniform shift of $\pm0.04$ in the sensitivity study.
+
+\section{Damage Assessment}
+The mean damage grade is [20]
+\begin{equation}
+\mu_D = 2.5\left[1+\tanh\left(\frac{I+6.25V-13.1}{Q}\right)\right],\qquad Q=2.3.
+\end{equation}
+The probabilities of the EMS-98 grades D0–D5 then follow from a beta distribution on $[0,6)$ with $t=8$ and $r=t(0.007\mu_D^3-0.0525\mu_D^2+0.2875\mu_D)$, so that $P(D_k)=F_\beta(k+1)-F_\beta(k)$ [20]. Earlier QuakeTwin versions used the binomial simplification $D\sim\mathrm{Bin}(5,\mu_D/5)$. Figure~2 compares the two. They agree closely on $P(D\ge3)$ and $P(D\ge4)$ and differ mostly in how slight damage is split between D0 and D1. We use the beta as the main case because it is the published form, and the binomial as a sensitivity. The beta is computed through a 5,001-point lookup table (maximum error below $10^{-5}$).
+
+For each scenario, 300 realisations give every building the expected probabilities $P(D\ge k)$, $k=1\ldots5$, its mean grade and mean intensity. Grade probabilities are accumulated analytically instead of drawing one grade per building, which reduces noise. Town totals per realisation use sampled grades. A run over 24,199 buildings takes a few seconds on a laptop. Results are written as CSV and GeoJSON, with a column stating that they are screening estimates that have not been validated for Marousi.
+
+\section{Validation and Sensitivity}
+\subsection{What can be validated}
+Three past earthquakes are compared in detail in Sections~\ref{sec:leteil} to \ref{sec:ath2019}, and four further data sets in Section~\ref{sec:four}. For Le Teil 2019, surveys classify individual buildings by damage grade [27, 26]. For Parnitha 1999, post-earthquake usability tags are available as municipal shares [18]. For the 2019 Athens earthquake, community intensity reports [28] and inspection-tag counts by municipality [19] cover Marousi and its neighbours (Section~\ref{sec:ath2019}). This last test is the only one in the study area itself, and it concerns light shaking. The Marousi scenario results therefore remain largely unvalidated, and we report their uncertainty (Section~\ref{sec:unc}).
+
+\subsection{Reproducibility}
+Both benchmarks are re-run from stored inputs. For Le Teil, the 1,000 stored realisations of the earlier model (v3.1, 2,711 residential buildings) reproduce its counts of heavily damaged buildings exactly, and the resulting grades agree with the binomial probabilities implied by the same shaking and vulnerability (mean grade 1.632 against mean $\mu_D$ 1.631). For Ano Liosia, the port reproduces the earlier hindcast's shares to four decimal places with the same random-number sequence.
+
+\subsection{Le Teil, France, 2019}\label{sec:leteil}
+The Le Teil model uses a finite fault, the Allen IPE, building data from the French national building database and a $+1.0$ intensity correction within 1\,km of the rupture that was calibrated on one number, the town-wide heavy-damage share of one survey. Table~\ref{tab:leteil} and Figure~3a show that the median share of homes with D4–D5 is 10.1\%, inside the 9.6–24.2\% range of the three survey distributions, and 45\% of realisations fall inside that range. Replacing the binomial by the beta changes the median to 9.8\%. Because of the calibrated term, this is a partly fitted result. The independent district test near the fault [26] still shows class-B masonry under-predicted (model 0.26, observed about 0.5).
+
+\begin{table}[h]
+\caption{Le Teil 2019. Share of homes with D4–D5 over 1,000 realisations, for the same shaking and vulnerability.}\label{tab:leteil}
+\small\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Case & Median (\%) & 90\% range (\%) & Runs in 9.6–24.2\% (\%)\\\midrule
+v3.1 stored grades (binomial, sampled) & 10.1 & 2.8–27.5 & 45\\
+same shaking and $V$, binomial (expected) & 10.3 & 3.0–27.5 & 45\\
+same shaking and $V$, beta (expected) & 9.8 & 2.8–27.0 & 44\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Parnitha 1999, Ano Liosia}
+The hindcast uses 12,880 building footprints from the Microsoft global building dataset with typology sampled from the ESRM20 mix of the municipality of Fyli, and two shaking cases, case A with the Papazachos IPE and variability and case B with the observed intensity VIII [21]. The observed shares are 77.1\% green, 17.0\% yellow and 5.9\% red [18]. Usability tags are not damage grades. The earlier model assumed red $\approx$ D4–D5, and we also test red $\approx$ D3–D5.
+
+Table~\ref{tab:parn} and Figure~3b show that the hindcast fails. With the predicted shaking (intensity about VII), the model puts 0.05\% of buildings in red, more than a hundred times fewer than observed. With the observed intensity VIII it puts 0.35\%. The damage distribution makes little difference. Only the combination of intensity IX everywhere and red $\approx$ D3–D5 comes close (75.6 / 16.6 / 7.8\%). That combination is consistent with Lekkas's description of intensity VIII and, in parts, IX [21], but it was chosen after the comparison and uses two adjustable choices, so it does not count as a validation. The same study's MASSIVE model also under-predicted the red share (1.3\%) [18]. The first QuakeTwin prototype for Ano Liosia intended to read building attributes from street photographs. None of its 50 buildings in fact carries such a label, so that capability has only been tested in Le Teil.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.95\linewidth]{fig/fig3.png}
+\caption{(a) Le Teil 2019. Distribution of the share of homes with D4–D5 over 1,000 realisations, and the range of three observed survey distributions. (b) Parnitha 1999, Ano Liosia. Observed usability tags (YAS on-site data, [18]), the MASSIVE model's prediction in the same study, and QuakeTwin under predicted and observed shaking and one combination that comes close.}
+\end{figure}
+
+\begin{table}[t]
+\caption{Parnitha 1999, Ano Liosia. Modelled green / yellow / red shares (\%) with the beta distribution, and the red share with the binomial in the last column. The observed shares are 77.1 / 17.0 / 5.9. ``Uniform'' rows use the mean sampled stock without shaking variability.}\label{tab:parn}
+\small\centering
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Shaking & Red means & Green & Yellow & Red & Red, binomial\\\midrule
+A, predicted (Papazachos 1997) & D4–D5 & 97.6 & 2.4 & 0.05 & 0.06\\
+A, predicted (Papazachos 1997) & D3–D5 & 97.6 & 2.0 & 0.45 & 0.41\\
+B, observed VIII & D4–D5 & 91.2 & 8.4 & 0.35 & 0.38\\
+B, observed VIII & D3–D5 & 91.2 & 6.6 & 2.15 & 2.13\\
+Uniform 8.5 & D4–D5 & 85.8 & 13.5 & 0.69 & 0.75\\
+Uniform 8.5 & D3–D5 & 85.8 & 10.3 & 3.81 & 3.83\\
+Uniform IX & D4–D5 & 75.6 & 22.7 & 1.73 & 1.88\\
+Uniform IX & D3–D5 & 75.6 & 16.6 & 7.80 & 7.88\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The 2019 Athens earthquake in Marousi and its neighbours}\label{sec:ath2019}
+On 19 July 2019 an earthquake of \Mw\ 5.3 (USGS) or 5.1 (National Observatory of Athens) occurred near Magoula, west of Athens, about 27\,km from Marousi [19]. It was felt across the city and damaged buildings mainly in the western suburbs. We run it with both magnitudes at the USGS epicentre and 10\,km depth, and compare with two independent data sets. The first is 561 ``Did You Feel It?'' community intensity reports gridded on 1\,km cells [28]. The second is the buildings tagged green, yellow or red by the state inspection service, by municipality, with 2011 census building totals [19]. The tag table lists 33 municipalities and sums to 8 red, 643 yellow and 703 green buildings. Marousi and Lykovrysi-Pefki are not listed, so no damaged buildings were recorded there. Inspections are made on request, so tag counts are lower bounds. Community intensities are treated as EMS-98.
+
+\textbf{Shaking.} In the study box, 39 reports on 11 cells give a mean intensity of 4.5. The model predicts 4.8–5.2, an over-prediction of 0.3–0.6 units. Across Attica the bias is smaller, $-0.05$ to $-0.39$ (Table~\ref{tab:dyfi}, Figure~4a). Shaking in Marousi was weaker than the Athens average at the same distance.
+
+\textbf{Damage in Marousi.} Usability tags are not damage grades, so we test two readings, in which a yellow or red tag corresponds to damage grade 2 or worse, or to grade 3 or worse. Table~\ref{tab:mar2019} gives, for the OSM buildings assigned to Marousi and Lykovrysi-Pefki, the expected number of buildings beyond each grade and the share of 500 realisations in which none occurs, which is what was recorded. Read as grade 2, the model expects 17–23 damaged buildings in Marousi and 20–27 in Lykovrysi-Pefki, and produces none in at most 0.2\% of realisations. Even with the shaking lowered by 0.5 units to match the community reports, zero occurs in at most 1.6\%. Read as grade 3, the model expects about 2 buildings in each, and zero occurs in 24–34\% of realisations (40–54\% with the lower shaking), which is consistent with the record.
+
+\begin{table}[t]
+\caption{2019 Athens earthquake. Community intensity (response-weighted mean) and model median intensity at the same cells.}\label{tab:dyfi}
+\small\centering
+\begin{tabular}{@{}lllrrrrr@{}}
+\toprule
+Event & IPE & Area & Cells & Reports & Observed & Predicted & Residual\\\midrule
+\Mw\ 5.3 (USGS) & Papazachos 1997 & Marousi box & 11 & 39 & 4.51 & 5.11 & $-0.60$\\
+\Mw\ 5.3 (USGS) & Papazachos 1997 & Attica, $\le$ 60\,km & 204 & 495 & 4.76 & 5.10 & $-0.34$\\
+\Mw\ 5.3 (USGS) & Allen 2012 & Marousi box & 11 & 39 & 4.51 & 5.15 & $-0.64$\\
+\Mw\ 5.3 (USGS) & Allen 2012 & Attica, $\le$ 60\,km & 204 & 495 & 4.76 & 5.14 & $-0.39$\\
+\Mw\ 5.1 (NOA) & Papazachos 1997 & Marousi box & 11 & 39 & 4.51 & 4.82 & $-0.32$\\
+\Mw\ 5.1 (NOA) & Papazachos 1997 & Attica, $\le$ 60\,km & 204 & 495 & 4.76 & 4.81 & $-0.05$\\
+\Mw\ 5.1 (NOA) & Allen 2012 & Marousi box & 11 & 39 & 4.51 & 4.95 & $-0.45$\\
+\Mw\ 5.1 (NOA) & Allen 2012 & Attica, $\le$ 60\,km & 204 & 495 & 4.76 & 4.94 & $-0.19$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{2019 Athens earthquake, building-level run for the study box (500 realisations). Expected buildings beyond the grade taken as a yellow tag, 90\% range, and share of realisations with none. None were observed in either municipality.}\label{tab:mar2019}
+\small\centering
+\begin{tabular}{@{}lllrrrr@{}}
+\toprule
+Event & Municipality & Tag as & $\Delta I$ & Expected & 90\% range & Runs with none (\%)\\\midrule
+\Mw\ 5.3 (USGS) & Marousi & D$\ge$2 & +0.0 & 22.8 & 4–59 & 0.0\\
+\Mw\ 5.3 (USGS) & Lykovrysi-Pefki & D$\ge$2 & +0.0 & 27.3 & 5–78 & 0.0\\
+\Mw\ 5.1 (NOA) & Marousi & D$\ge$2 & +0.0 & 16.9 & 3–42 & 0.2\\
+\Mw\ 5.1 (NOA) & Lykovrysi-Pefki & D$\ge$2 & +0.0 & 20.2 & 4–57 & 0.0\\
+\Mw\ 5.3 (USGS) & Marousi & D$\ge$3 & +0.0 & 2.3 & 0–7 & 28.2\\
+\Mw\ 5.3 (USGS) & Lykovrysi-Pefki & D$\ge$3 & +0.0 & 2.7 & 0–9 & 24.2\\
+\Mw\ 5.1 (NOA) & Marousi & D$\ge$3 & +0.0 & 1.6 & 0–5 & 34.0\\
+\Mw\ 5.1 (NOA) & Lykovrysi-Pefki & D$\ge$3 & +0.0 & 1.8 & 0–6 & 32.6\\
+\Mw\ 5.3 (USGS) & Marousi & D$\ge$2 & $-0.5$ & 12.4 & 2–31 & 0.8\\
+\Mw\ 5.3 (USGS) & Lykovrysi-Pefki & D$\ge$2 & $-0.5$ & 14.9 & 3–40 & 0.0\\
+\Mw\ 5.1 (NOA) & Marousi & D$\ge$2 & $-0.5$ & 9.4 & 2–23 & 1.6\\
+\Mw\ 5.1 (NOA) & Lykovrysi-Pefki & D$\ge$2 & $-0.5$ & 11.2 & 2–29 & 0.0\\
+\Mw\ 5.3 (USGS) & Marousi & D$\ge$3 & $-0.5$ & 1.1 & 0–4 & 45.4\\
+\Mw\ 5.3 (USGS) & Lykovrysi-Pefki & D$\ge$3 & $-0.5$ & 1.3 & 0–5 & 40.2\\
+\Mw\ 5.1 (NOA) & Marousi & D$\ge$3 & $-0.5$ & 0.8 & 0–3 & 54.2\\
+\Mw\ 5.1 (NOA) & Lykovrysi-Pefki & D$\ge$3 & $-0.5$ & 0.9 & 0–4 & 48.4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Damage across Athens.} For all 58 mainland Attica municipalities we compute the share of buildings beyond each grade from their ESRM20 stock at the municipal centroid and compare it with the share of yellow or red tags (Figure~4b). The ranking is reasonable, Spearman $\rho=0.67$–0.68 for either reading, mostly because both decrease with distance. The 32 municipalities with recorded damage had 650 yellow or red tags, against 1,340–1,910 buildings predicted beyond grade 2 and 120–190 beyond grade 3, so in model terms a yellow tag lies between the two grades. Observed rates differ 130-fold between municipalities, while predicted rates differ by a factor of 19–34. Relative to the observations, the model rates the northern suburbs (Marousi and neighbours) about ten times higher than the western suburbs (median ratio of predicted to observed 7.5–10 against 0.8–1.1 when read as grade 2, and 0.6–0.9 against 0.06–0.09 when read as grade 3). Western Athens combines softer basin deposits, older and previously damaged buildings and the direction of the rupture [19, 21]. None of these is in the model, which uses one stock mix per municipality and no site term.
+
+\textbf{Site effects or building stock.} To see how much of this misfit a site term could remove, we take the residuals of the community intensities, subtract each event's mean offset ($-0.12$ for \Mw\ 5.1 and $-0.36$ for \Mw\ 5.3) and study what remains. The remaining residuals scatter by 0.82 units and are almost uncorrelated in space. Cells less than 2\,km apart have a correlation of 0.12 and cells further apart about zero. A smooth correction fitted to the coordinates alone therefore gains nothing, and in spatial block cross-validation it lowers the scatter only from 0.825 to 0.824. Averaged over larger areas the residuals do differ. Shaking in the western suburbs (37.98–38.10\,N, 23.62–23.72\,E, 22 cells) was 0.31 units above the model (95\% bootstrap interval 0.01 to 0.59), and in the Marousi box 0.26 units below it ($-0.68$ to 0.03). Raising intensity by this difference of 0.57 units multiplies the predicted share of buildings beyond grade 2 by 2.1–2.4 and beyond grade 3 by 2.3–3.1, for vulnerability indices of 0.6–0.9 and intensities of 5–5.5. Site effects can thus account for a factor of two to three of the tenfold misfit. The remainder most likely comes from the building stock, which the model takes as the same mix across each municipality, or from the mapping of tags to grades.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.85\linewidth]{fig/fig4.png}
+\caption{2019 Athens earthquake. (a, top) Community intensity per 1\,km cell against hypocentral distance, with the two intensity equations for both magnitudes. Orange cells lie in the Marousi study box. (b, bottom) Predicted share of buildings beyond damage grade 2 (left) or 3 (right) against the observed share of yellow or red tags, for 58 mainland Attica municipalities (\Mw\ 5.1). Municipalities with none recorded are drawn on the floor line.}
+\end{figure}
+
+\textbf{Implications for Marousi.} The 2019 test does not support reading the Marousi results as lower estimates. That reading came from the 1999 benchmark, which lies in the western suburbs. In Marousi the model over-predicts the light shaking of 2019, and it rates Marousi too high relative to western Athens. Whether its absolute level in Marousi is right depends on how damage grades map to usability tags, which the available data cannot settle. With the grade-3 reading it is consistent with the record. The test concerns intensities around V, well below the VII–VII½ of the Afidnai scenario, so it constrains the low end of the damage curves and the spatial pattern more than the scenario results.
+
+\subsection{Four further earthquakes and two benchmark models}\label{sec:four}
+We kept the model of the previous sections unchanged and tested it against four more data sets. They are the 1999 earthquake in the central and northern suburbs, the 1981 Alkyonides earthquake (\Mw\ 6.5 from the seismic moment of Jackson et al.\ [4]), USGS community reports for 24 earthquakes felt in Athens between 2013 and 2025, 19 of them with reports from Marousi [6], and the 2021 Thessaly earthquake (\Mw\ 6.3), the only Greek case at the intensities of the Afidnai scenario. For 1999 we used peak accelerations at eight Athens stations and the share of homes tagged yellow or red in twelve municipalities, both from Elenas [1], who takes the tags from the national statistical service. Peak accelerations were converted to intensity with Worden et al.\ [7]. We compared QuakeTwin with two published models. USGS ShakeMap provides intensity maps that are fitted to the recorded data of each event. The Greek damage probability matrices of Eleftheriadou and Karabinis [2] give the share of buildings tagged yellow or red for five building classes from intensity V to IX. They were derived from the 1999 inspections, so the 1999 comparison is in-sample for them.
+
+\begin{table}[h]
+\caption{Observed minus predicted intensity (mean). Station values are converted from peak acceleration.}
+\small\centering
+\begin{tabular}{@{}llrr@{}}
+\toprule
+Data & Points & QuakeTwin & ShakeMap\\\midrule
+1981, Athens centre (observed VII) & 1 & +1.81 & +0.90\\
+1999, Athens stations & 8 & +0.83 & +1.03\\
+2019, Marousi box & 11 cells & $-0.38$ & $-0.39$\\
+2021, felt reports within 25\,km & 11 cells & +0.16 & +0.16\\
+2021, stations at 68–117\,km & 12 & $-1.33$ & $-0.35$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{1999 in the northern suburbs.} The model predicted far too little damage. In Kifisia, next to Marousi, it predicted 0.7\% of buildings with grade 2 or worse, against 9.3\% of homes tagged yellow or red, and in Metamorfosi 1.2\% against 20.8\%. Across the twelve municipalities the ranking failed (Spearman $\rho=-0.06$). With ShakeMap intensities instead of our own, the ranking reached $\rho=0.78$ with either damage model. The 1999 failure is therefore mainly a failure of the shaking pattern, which a point source cannot reproduce near the fault.
+
+\textbf{Damage level across events.} Taking the yellow and red tags of all municipalities with records, the 2019 earthquake gave 650 tags against 1,340–1,910 buildings predicted with grade 2 or worse, and the 2021 Thessaly sequence gave 1,820 homes judged temporarily uninhabitable [8] against 3,420–3,660 predicted. In both cases the tags are 0.34–0.53 times the predicted number of buildings with grade 2 or worse. Both counts are lower bounds, since inspections are made on request. The 1999 tags are four to six times higher than this rule predicts.
+
+\textbf{Why 1999 differs.} Three explanations are open, and they predict different things. (i) \textit{Counting unit.} The 1999 data are shares of homes tagged [1], while the model predicts shares of buildings. The two shares are equal only if tagged buildings hold as many homes as the average building. For the ratio alone to explain a factor of 4–6, tagged buildings would need 4–6 times the average number of homes, that is, damage concentrated in large apartment blocks. The 2021 Thessaly counts are also of homes [8] but match the rule, which is consistent with this, since in rural Thessaly most homes are single-family houses and homes and buildings nearly coincide. (ii) \textit{Censoring.} Inspections are made on request, so tag counts are lower bounds whose shortfall depends on how many owners ask. A larger and more damaging event, or a different inspection campaign, can raise the share of damaged buildings that are inspected; we have no record of the 1999 campaign's coverage to test this. (iii) \textit{Shaking error.} The rule's 1999 comparison uses point-source shaking, which under-predicts the 1999 station intensities by 0.83 units on average; the finite fault removes most of that misfit (Section~8.7). Each explanation is testable: (i) with dwelling counts per building from the 2011 census, (ii) with the inspection records requested in Section~\ref{sec:review}, and (iii) by recomputing the 1999 ratio with finite-fault shaking, which is added to the checks of Section~\ref{sec:bound}. Until then, the tag rule is used only for events like 2019 and 2021, and its 1999 failure is reported, not explained away. The Greek matrices gave 0.4 times the observed tags in 1999 and about 15 times in 2019, so no damage model reproduced both events.
+
+\textbf{Site effect in Marousi.} Across the 19 earthquakes with reports from Marousi, after removing each event's mean, reports in Marousi were on average 0.11 units above the model (95\% interval $-0.07$ to $+0.30$), and below it in only 8 of 19 events. A Marousi offset learned from the other events made the held-out event worse on average. The low shaking of 2019 in Marousi was a property of that earthquake, and we use no site term for Marousi.
+
+\textbf{Far field.} At 68–117\,km from the 2021 rupture the model over-predicts station intensities by about 1.3 units. A steeper attenuation term beyond 30\,km, fitted to all five data sets, improved held-out events by under 1\% and was supported only by Thessaly, so it was not adopted. The 1981 earthquake was under-predicted in Athens at 70\,km, where damage was concentrated on soft soils.
+
+\textbf{Spread of shaking.} We estimated the spread between earthquakes ($\tau$) and within one earthquake ($\phi$) from the felt reports with a random-effects model. All 24 earthquakes gave $\tau=0.66$, but this value is inflated by small events 200–290\,km away. The 14 earthquakes within 130\,km of Marousi gave $\tau=0.37$, and those of magnitude 4.8 or more gave 0.28. Cells with at least three reports gave $\phi=0.66$, while single reports raise it to about 0.8. The assumed values of 0.30 and 0.65 therefore hold for events like the scenario. For these cells the model's 90\% range held 86–89\% of the observations, and 91\% after removing the mean offset. With $\tau=0.37$ the median Afidnai result is unchanged and the upper 90\% bound of the expected tags rises from 1,473 to 1,597. The remaining error is a mean over-prediction of 0.4–0.5 units for weak distant shaking.
+
+\subsection{Finite faults}
+We replaced the point sources by rectangular ruptures. The 1999 rupture follows the aftershock plane of Tselentis and Zahradnik [5] (strike 117°, dip 52°, 20 by 16\,km), the 2021 rupture the geodetic model of Ganas et al.\ [3], and the Afidnai fault is 14\,km long [24] with an assumed dip of 60° and depth of 1–15\,km. Papanikolaou et al.\ [24] describe it as downthrowing to the north, with the Afidnai basin on its hanging wall and Athens on its footwall, so it dips north, away from Athens. Allen et al.\ [11] take the distance to the rupture, and Papazachos and Papaioannou [25] the distance to its surface projection. In 1999 the mean station residual fell from +0.83 to $-0.06$, the predicted damage rose from 0.055 to 0.175 times the observed and the ranking improved to $\rho=0.32$. Shorter published rupture lengths gave smaller gains. The 2019 and 1981 results changed little. We keep a south-dipping version only as a sensitivity case, because the dip direction matters most for Marousi.
+
+\subsection{A second damage model}\label{sec:esrm}
+We repeated the damage estimates with a model that shares only the buildings and the ruptures with QuakeTwin. Ground motion comes from Boore et al.\ [9] as peak or spectral acceleration, and damage from the ESRM20 fragility functions [10], using the intensity measure that ESRM20 assigns to each of the 58 building classes in the study area. ESRM20 damage states 2 and 3 were compared with EMS-98 grades 2 and 3. Site conditions were set to $V_{S30}=400$\,m/s, with 300 and 760\,m/s as alternatives, because no site model is yet in the project.
+
+\begin{table}[h]
+\caption{QuakeTwin and ESRM20 fragility. Benchmarks use median shaking at each municipality, and the ESRM20 value in brackets also includes the ground-motion variability. Marousi values are medians of 300 realisations with $V_{S30}=400$\,m/s.}
+\small\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Case & Observed tags & QuakeTwin grade 2+ & ESRM20 state 2+\\\midrule
+Athens 2019 (\Mw\ 5.1–5.3) & 650 & 1,518–2,122 & 25–166 (525–1,366)\\
+Thessaly 2021 & 1,820 & 3,423 & 1,141 (5,175)\\
+Afidnai, dipping north, study area & & 898 & 2,353\\
+Afidnai, as above, grade or state 3+ & & 149 & 1,262\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For 2019 the ESRM20 model ranked the municipalities better than QuakeTwin (Spearman 0.60–0.64 against 0.41–0.42 on the same basis). For 1999 it predicted a damage level closer to the observed one (0.40–0.68 against 0.18 of the observed share) but did not rank the twelve municipalities ($\rho=-0.11$ against 0.32). The ratio of observed tags to predicted damage varied far more between events for ESRM20 than for QuakeTwin, so the tag rule of Section~\ref{sec:four} cannot be carried over to it. For the Afidnai scenario ESRM20 predicts 2.6 times more buildings with damage state 2 or worse than QuakeTwin and 8 times more with state 3 or worse. The result depends strongly on the site, since the median number with state 2 or worse is 3,519 at 300\,m/s and 449 at 760\,m/s. The two models therefore bracket the scenario, and soil conditions in the study area are now the largest single unknown for the acceleration-based model.
+
+\subsection{Sensitivity design}
+For Marousi we vary one input at a time around a main case (logic tree, beta, no shifts) in the Afidnai scenario, with 200 realisations each. The cases are each IPE branch alone, the binomial distribution, $V\pm0.04$, $\tau$ halved, $\phi$ halved, and an exploratory +1 intensity unit, the size of the 1999 under-prediction in Ano Liosia.
+
+\begin{table}[t]
+\caption{Scenario results for 24,199 buildings (300 realisations, main case). Grade shares are medians, and counts are medians with 90\% ranges.}
+\small\centering
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Scenario & Mean $I$ & D2 (\%) & D3 (\%) & D4–5 (\%) & Bldgs D$\ge$3 & Bldgs D4–5\\\midrule
+Afidnai fault, \Mw\ 6.4 & 7.0–7.5 & 3.71 & 0.70 & 0.083 & 190 (33–887) & 20 (1–135)\\
+Local \Mw\ 5.5 (hypothetical) & 6.7–6.9 & 1.98 & 0.31 & 0.029 & 83 (14–389) & 7 (0–43)\\
+Parnitha 1999 replay, \Mw\ 6.0 & 6.0–6.4 & 0.95 & 0.12 & 0.008 & 32 (6–152) & 2 (0–15)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.62\linewidth]{fig/fig5.png}
+\caption{Buildings with damage grade 3 or worse and with grade 4–5 in each scenario, with median and 90\% range over 300 realisations (values below 1 drawn at 0.5).}
+\end{figure}
+
+\section{Results}
+\subsection{Scenario damage in Marousi and neighbouring areas}
+Table~10 and Figure~5 summarise the three scenarios. The Afidnai earthquake gives the highest intensities in the area (mean 7.0–7.5) and a median of 190 buildings with D3 or worse, with a 90\% range of 33–887, and 20 with D4–D5 (1–135). The local \Mw\ 5.5 event gives about half as many, and the Parnitha replay about a sixth, with 32 buildings D3 or worse (6–152) and 2 with D4–D5 (0–15). The ranges are wide because the inter-event term and the field are shared by many buildings in one realisation, so a single earthquake tends to be stronger or weaker everywhere at once. Appendix~\ref{app:var} derives this spread and shows that the within-earthquake field, not the earthquake-to-earthquake term, supplies most of it.
+
+\subsection{Spatial distribution}
+Figure~6 maps $P(D\ge3)$ for each building in the Afidnai scenario. Values increase towards the north-east, closer to the fault, and are higher in the part of the area assigned to Marousi, whose ESRM20 stock has more high-rise buildings. Sharp edges in the map follow the municipal assignment. The contrast between buildings is small. The median building has $P(D\ge3)=1.2\%$, the 95th percentile 1.6\% and the maximum 2.8\%, and no building exceeds 5\%. With typology sampled from the same municipal mix, buildings differ only by location and, for 94 buildings, by known height. A ranked list of ``most vulnerable buildings'' built from these results would therefore mostly reflect location and should not be used to select buildings for inspection. Section~\ref{sec:voi} asks how many surveyed buildings it would take to change this.
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.72\linewidth]{fig/fig6.png}
+\caption{Probability of damage grade 3 or worse for each of 24,199 buildings, Afidnai \Mw\ 6.4 scenario, with critical facilities from OSM. Colour scale up to the 99.5th percentile.}
+\end{figure}
+
+\subsection{What drives the uncertainty}\label{sec:unc}
+Table~11 and Figure~7 give the one-at-a-time sensitivity. The intensity level has the largest effect, and adding one unit of intensity multiplies the median number of buildings with D4–D5 from 19 to 170 ($\times$8.9). The vulnerability shift comes next, as $-0.04$ halves the count (10) and $+0.04$ nearly doubles it (35). Halving the spatial variability reduces the median to 11.5 and narrows the range most, because fewer buildings sit in strongly shaken patches. The choice of intensity equation moves the median by 16–18\%, and the damage distribution by 5\%. The two Greek tests disagree on the direction of the intensity bias. The 1999 hindcast in the western suburbs suggests intensities about one unit too low, while the 2019 community reports suggest the intensity in Marousi is 0.3–0.6 units too high. The main-case numbers should therefore be read with the full range in Table~11.
+
+\begin{table}[t]
+\caption{One-at-a-time sensitivity, Afidnai scenario, 200 realisations each.}
+\small\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Case & Bldgs D$\ge$3 (90\% range) & D4–5 median & D4–5 95th pct & Mean grade\\\midrule
+Main case (IPE logic tree 0.5/0.5, beta) & 186 (32–807) & 19 & 124 & 0.27\\
+IPE Papazachos 1997 only & 204 (45–841) & 22.5 & 141 & 0.28\\
+IPE Allen 2012 only & 172 (37–697) & 16 & 115 & 0.25\\
+binomial instead of beta & 178 (22–813) & 20 & 133 & 0.36\\
+$V-0.04$ & 122 (20–536) & 10 & 69 & 0.21\\
+$V+0.04$ & 292 (48–1,228) & 35 & 203 & 0.34\\
+$\tau$ 0.15 (half) & 180 (37–646) & 17 & 102 & 0.26\\
+$\phi$ 0.33 (half) & 134 (42–390) & 11.5 & 45 & 0.23\\
++1 intensity (exploratory) & 1,022 (211–3,352) & 169.5 & 853 & 0.67\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=0.62\linewidth]{fig/fig7.png}
+\caption{Median number of buildings with D4–D5 in each sensitivity case, relative to the main case, on a logarithmic scale.}
+\end{figure}
+
+\subsection{Scenario results with a finite fault and as inspection tags}
+With the Afidnai fault dipping north, as the geology indicates, the median intensity at Marousi falls from 7.25 to 7.11 and the median number of buildings with grade 3 or worse from 186 to 150 (200 realisations). If it dipped towards Athens the number would rise to 304. Using the tag rule of Section~\ref{sec:four}, an Afidnai earthquake would leave a median of about 300–480 buildings in the study area tagged yellow or red, or 1.3–2.0\% of the 24,199 buildings, with a 90\% range of about 80–1,500 (Table~12). Under the tagging of 1999 these numbers would be several times higher.
+
+\begin{table}[h]
+\caption{Expected yellow or red inspection tags in the study area (300 realisations), using tags = 0.34–0.53 times the buildings with damage grade 2 or worse.}
+\small\centering
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Scenario & Median tags & 90\% range & Share of buildings\\\midrule
+Parnitha 1999 replay, finite fault & 431–672 & 124–2,016 & 1.8–2.8\%\\
+Local \Mw\ 5.5 & 191–298 & 51–959 & 0.8–1.2\%\\
+Afidnai, point source & 372–580 & 105–1,759 & 1.5–2.4\%\\
+Afidnai, finite, dipping north (preferred) & 305–476 & 79–1,474 & 1.3–2.0\%\\
+Afidnai, finite, dipping towards Athens & 526–819 & 95–2,996 & 2.2–3.4\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dashboard and 3D twin}
+A Streamlit dashboard exposes the scenario settings and shows every result with CSV and GeoJSON export, each panel labelled as observed data, model output or exploratory. A 3D web twin shows the same precomputed results on extruded buildings over Sentinel-2 imagery; heights in the 3D view are for display and are not used by the model.
+
+% ---------------- SURVEY EXPERIMENT ----------------
+\section{The Survey Experiment}\label{sec:voi}
+\subsection{A replica of the study area}
+The experiment needs to know each building's true vulnerability, which the real study area does not provide. It is therefore run on replicas of the study area, built from the statistics used in Sections 3–6. Each replica places 24,199 buildings uniformly in the study box and assigns them to the nearest of six municipal centres (Lykovrysi-Pefki, Marousi, Irakleio, Kifisia, Vrilissia, Metamorfosi), as the model does. Each building then receives a fixed true typology drawn from its municipality's mix in Table~2: reinforced concrete or masonry by the ESRM20 shares, six or more storeys by the ESRM20 share, an RC code level drawn from a one-parameter distribution fitted so that the replica's mean $V$ equals Table~2 exactly, and, for RC frames, a soft storey with probability 0.3 and a dual frame–wall system with probability 0.3 (both assumed). Vulnerability indices and modifiers follow Section~6. The resulting standard deviation of $V$ within a municipality is 0.13. Five independent replicas are built.
+
+Shaking follows Section~5 for the Afidnai \Mw\ 6.4 scenario with the north-dipping finite fault of Section~8.7 (14\,km, dip 60°, depth 1–15\,km, trace through the assumed epicentre 13\,km north-north-east of the box centre): the two intensity equations with equal weight, the inter-event term ($\tau=0.30$) and the correlated intra-event field ($\phi=0.65$, range 8.5\,km, 250\,m grid). Each replica is shaken by 300 realisations. The replica's mean intensity is 7.18, against a median of 7.11 at Marousi in Section~9.4. Its median number of buildings with damage grade 3 or worse is 325, against 150 in Section~9.4, so the replica stock is about twice as damaging as the model's own; Section~\ref{sec:lim} discusses what this changes. For each realisation, each building's true probability of damage grade 3 or worse is computed from its true $V$ and its local intensity with the damage model of Section~7.
+
+\subsection{Rankings}
+Four rankings order the 24,199 buildings for inspection.
+\begin{enumerate}
+\item \textit{Distance:} by distance to the surface projection of the fault, closest first.
+\item \textit{QuakeTwin without surveys:} by the probability of grade 3 or worse at each building's median intensity, averaged over its municipality's mix, as in the paper's main results.
+\item \textit{QuakeTwin with $n$ surveyed buildings:} as above, except that surveyed buildings use their true $V$. Surveys are either random or targeted, in which case the buildings with the highest unsurveyed probability are surveyed first.
+\item \textit{All buildings surveyed:} every building uses its true $V$; this is the ceiling for any pre-earthquake survey.
+\end{enumerate}
+
+\subsection{Three assumptions about the building stock}
+\textbf{S1, independent buildings.} Each building's typology is independent of its neighbours', and the regional statistics are right. A survey informs only the surveyed buildings.
+
+\textbf{S2, eras shared within blocks.} Buildings in each 100\,m block share their construction era (RC code level) with probability 0.6 (assumed), as neighbourhoods are often built in one period. A survey then also informs the unsurveyed buildings of its block, through a Bayesian update of the block's era.
+
+\textbf{S3, biased regional data.} Each municipality's true mean $V$ differs from Table~2 by an unknown offset drawn from a normal distribution with standard deviation 0.04, the size of the vulnerability uncertainty in Table~11. The model does not know the offsets. A survey estimates each municipality's offset from the mean difference between the surveyed buildings' true $V$ and Table~2, shrunk toward zero with a prior weight of four buildings, and applies it to every building of that municipality.
+
+\subsection{Score and break-even}
+After an earthquake, inspectors visit the first $K$ buildings of a ranking. The score is the share of all buildings with damage grade 3 or worse that are among those $K$, computed for each realisation from the true probabilities (expected counts rather than sampled grades, which removes sampling noise) and averaged over the 300 realisations. The main case is $K=500$, close to the 300–480 tagged buildings expected for this scenario in Section~9.4; $K=250$ and 1,000 are also reported. The number of surveyed buildings is doubled from 25 to 12,800. The break-even survey size $n^*$ is the smallest tested $n$ at which the 95\% interval of the difference between QuakeTwin's score and distance's score, over the 300 realisations, lies above zero in all five replicas.
+
+\section{Results of the Survey Experiment}\label{sec:voires}
+\textbf{Without surveys, the model does not beat distance.} Distance places 2.7\% of the damaged buildings among the first 500 inspected, against 2.1\% for a random order (Figure~8). QuakeTwin without surveys places 2.6\% in S1, no better than distance. This is the replica's version of the finding of Section~9.2: with typology sampled from the same municipal mix, buildings differ mostly by location, and location is what distance already uses.
+
+\textbf{Break-even.} Table~\ref{tab:nstar} gives the break-even survey sizes. With independent buildings and correct regional data (S1), QuakeTwin's ranking beats distance in every replica once 400 buildings are surveyed, 1.7\% of the stock, for 500 or 1,000 inspections, and once 100 are surveyed for 250 inspections. When eras are shared within blocks (S2), each survey also informs its neighbours and 200 surveyed buildings suffice. When the regional data are biased (S3), 50–100 surveyed buildings suffice, because the first surveys correct an error that affects every building in a municipality. In that case the early value of a survey lies less in ranking the surveyed buildings than in checking the regional statistics.
+
+\begin{table}[h]
+\caption{Break-even survey size $n^*$: the smallest tested number of surveyed buildings at which QuakeTwin's ranking finds more damaged buildings than distance in all five replicas (95\% intervals over 300 realisations). Sizes tested: 25, 50, 100, 200, 400, 800 and more.}\label{tab:nstar}
+\small\centering
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+& \multicolumn{2}{c}{$K=250$} & \multicolumn{2}{c}{$K=500$} & \multicolumn{2}{c}{$K=1{,}000$}\\
+Stock assumption & random & targeted & random & targeted & random & targeted\\\midrule
+S1, independent buildings & 100 & 100 & 400 & 400 & 400 & 400\\
+S2, eras shared within blocks & 50 & 200 & 200 & 200 & 200 & 400\\
+S3, biased regional data & 50 & 100 & 50 & 100 & 100 & 200\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\linewidth]{fig/fig8.png}
+\caption{Share of buildings with damage grade 3 or worse found among the first 500 inspected, against the number of surveyed buildings, in replicas of the study area under the Afidnai scenario. Lines are means over five replicas and shading their range. Horizontal lines show distance to the fault, a random order and the ceiling with every building surveyed. The dotted vertical line marks the break-even size for a targeted survey (Table~\ref{tab:nstar}).}
+\end{figure}
+
+\textbf{Beyond break-even.} The gain grows steadily with survey size. In S1, a targeted survey of 400 buildings finds 4.0\% of damaged buildings among the first 500 inspected, 1.5 times as many as distance; 1,600 buildings find 7.7\% (2.8 times) and 3,200 find 12.2\% (4.5 times). A targeted survey is 1.1–1.2 times as effective as a random survey of the same size in S1. In S2 the two strategies are similar below 1,000 buildings, because a random survey spreads its block updates more widely.
+
+\textbf{The ceiling.} With every building surveyed, the first 500 inspections find 29\% of damaged buildings, in every assumption. No pre-earthquake survey can do better, because the rest of the uncertainty lies in the shaking. Appendix~\ref{app:var} shows that the within-earthquake field supplies about two thirds of the scenario's variance, and that the study area behaves like only about two independent patches of shaking, so a damaging earthquake can raise or lower whole neighbourhoods in ways no pre-earthquake survey can foresee.
+
+\section{Discussion}\label{sec:disc}
+\textbf{What a survey of 400 buildings buys.} A few hundred buildings is within reach of a field team and is about 2\% of the study area's stock. Below that size, the experiment shows no reason to prefer a building-level ranking over distance to the fault; above it, the gain grows with every building surveyed, up to a ceiling set by the shaking.
+
+\textbf{Check the regional data first.} If the regional statistics are wrong, as the tenfold misfit between western and northern Athens in 2019 suggests they may be (Section~\ref{sec:ath2019}), the first 50–100 surveyed buildings are worth more than any later ones. A survey should therefore be spread across municipalities and blocks before it is concentrated on the highest-ranked buildings.
+
+\textbf{After the earthquake.} The ceiling of 29\% means that the largest remaining gain lies in information that only exists after the earthquake: recorded shaking, community intensity reports and early damage reports. A ranking that starts from surveyed buildings and is updated with such data is the natural next step.
+
+\textbf{The replica is the model's own world.} The true damage in the experiment follows QuakeTwin's own physics. Where the real world departs from the model, for example through site effects the model lacks, a building-level ranking will gain less than shown here. Section~\ref{sec:prereg} therefore tests the same question on real building-level damage data.
+
+\textbf{People who cannot walk.} Inspection order also decides how soon buildings that house people with limited mobility, and the streets they would use to reach an assembly area, are checked. Greek planning assumes a 4–5 minute walk to assembly areas [32], and disaster mortality among people with disabilities has been recorded at two to four times that of the general population [33]. A companion paper will use the damage realisations of this model to estimate how long such evacuations take.
+
+% ---------------- PRE-REGISTERED TESTS ----------------
+\section{Pre-registered Next Tests}\label{sec:prereg}
+The tests below are fixed before any of their data are opened. None has been run, every result will be reported, and any change to the model after scoring becomes a new version with a new hash.
+
+\subsection{The ranking on real damage data}\label{sec:blind}
+The Italian Civil Protection Department's Da.D.O.\ platform holds building-by-building survey data for events including L'Aquila 2009 and Central Italy 2016–2017, with INGV ShakeMaps, and is open to the scientific community on request [34] \confirm{date access was requested or granted}. Its AeDES damage records [35] will be converted to EMS-98 grades with the rule of Rota et al.\ [36], fixed now. L'Aquila 2009 is the primary test. All parameters are frozen in one file with no calibrated intensity offsets, and its SHA-256 hash is deposited before the data are opened \confirm{hash and deposit DOI}. Two questions are scored. First, the central question of this paper: among inspected buildings, does QuakeTwin's ranking place more buildings with grade 3 or worse in its top $K$ than distance to the fault, when the recorded typology, storeys and age of a random subsample of $n$ buildings are revealed, for the same values of $n$ as Section~\ref{sec:voi}? Second, calibration: each building's $P(D\ge k)$, $k=2,3,4$, is scored with the Brier score [37], Brier skill against each municipality's observed rate, and reliability curves. Scores are conditional on inspection, because buildings were surveyed on request.
+
+\subsection{A field survey sized by the experiment}\label{sec:audit}
+A street-level survey of at least 400 buildings in Marousi and Lykovrysi-Pefki will record storeys, structural material, open ground storeys (pilotis) and Greek seismic-code era (before 1959, 1959–1984, 1985–1995, after 1995). Following Section~\ref{sec:disc}, the first 100 buildings are spread over four randomly drawn blocks in each municipality, to test S2 and S3 directly; the rest are targeted by predicted probability. The sample is drawn with a fixed seed before fieldwork. Buildings are observed from the street only and no addresses are published. The survey reports the shift between observed and sampled $V$ for each municipality, the share of variance in $V$ shared within blocks, and the Afidnai ranking before and after.
+
+\subsection{Site amplification}\label{sec:site}
+The ESRM20 site model [31] will be added and the 2019 and 1999 Athens tests re-run, to measure how much of the tenfold misfit between western and northern Athens disappears. Any regional adjustment is fitted by leave-one-event-out cross-validation over the 14 felt earthquakes within 130\,km of Marousi and adopted only if it lowers the held-out error on average and in more than half of the events.
+
+\subsection{Records, review and quick checks}\label{sec:review}\label{sec:bound}
+Block- or postcode-level 1999 inspection summaries for Marousi, Metamorfosi and Kifisia will be requested from OASP and the General Directorate for Natural Disaster Recovery (ΔΑΕΦΚ) \confirm{who submits, and date}. An independent Greek structural engineer will review the vulnerability values of Section~6 without seeing results \confirm{reviewer agreed}. Three quick re-runs need no new data: official municipal boundaries in place of nearest centroids, footprints below \confirm{area threshold, e.g. 30\,m\textsuperscript{2}} removed as likely garages and annexes, and the 1999 tag ratio of Section~8.6 recomputed with finite-fault shaking. Finally, the survey experiment will be re-run on the real footprints with the released script.
+
+\begin{table}[h]
+\caption{Status of the pre-registered tests at the time of v4.0.}\label{tab:prereg}
+\small
+\begin{tabularx}{\linewidth}{@{}lXXl@{}}
+\toprule
+Test & Data needed & Judged by & Status\\\midrule
+Ranking on real damage & Da.D.O.\ access; AeDES rule [36] & Top-$K$ gain over distance by $n$; Brier skill; reliability & Not run\\
+Field survey & At least 400 buildings & $V$ shift; within-block share; ranking change & Not run\\
+Site amplification & ESRM20 site model [31] & Share of misfit removed; held-out error rule & Not run\\
+Records, review, checks & ΔΑΕΦΚ/OASP; reviewer; real footprints & Availability; review; change in results & Not run\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Limitations and Uncertainty}\label{sec:lim}
+\begin{itemize}
+\item \textbf{Intensity level and site effects.} The single largest uncertainty. The Ano Liosia benchmark suggests intensity is biased low in the west, and the 2019 reports suggest it is biased high in Marousi, so a site term must reproduce both. The 2019 residuals show that such a term can explain only a factor of two to three of the misfit between western and northern Athens. A Marousi site term failed the test on 19 earthquakes (Section~\ref{sec:four}) and is not used. The assumed spread of shaking matches 14 nearby earthquakes, but weak distant shaking is over-predicted by 0.4–0.5 units on average. A second model based on ESRM20 fragility gives 2.6 times more moderate damage for Afidnai and depends strongly on soil conditions, which are not yet mapped in the project. The Afidnai dip comes from surface geology only. A south dip would double the Marousi damage. Directivity is not modelled.
+\item \textbf{Building inventory.} Typology, code level and construction period are never observed. Field or image-based attributes for even a sample of buildings would narrow the vulnerability uncertainty and allow real building-level ranking. A rule that uses the GHSL built-up layers of 1975 and 1985 to exclude construction periods impossible on land that was still unbuilt was run with the real layers. Only 1.7\% of buildings stand on land unbuilt in 1985, and the Afidnai estimate changed by under 3\%.
+\item \textbf{Municipal assignment.} Nearest centroids misassign buildings near municipal borders: they send 7,534 OSM buildings to Lykovrysi-Pefki, whose ESRM20 residential stock is 3,521. The effect has a bound. The mean vulnerability index of the six main municipalities in the box spans 0.384–0.431 (Table~2), so reassigning a building changes its expected $V$ by at most 0.047, close to the $\pm0.04$ shift of Table~11. Even if every building were reassigned in the worst direction, the median count of buildings with grade 3 or worse would therefore stay near, or slightly beyond, 0.66–1.57 times the main case (122–292 against 186, Table~11). Official boundaries will replace centroids (Section~\ref{sec:bound}).
+\item \textbf{Exposure scope.} All buildings use the residential stock, including schools, offices, garages and annexes, and only 94 (0.39\%) have observed storeys. Only 2.4\% of footprints carry a non-residential use tag. Because the building-to-building contrast is flat (Section~9.2), removing those footprints would change the totals by about the same 2.4\%. Garages and annexes carry no tag and cannot be separated this way; a footprint-area filter is added to Section~\ref{sec:bound}. ESRM20 commercial and industrial exposure is not yet used.
+\item \textbf{Vulnerability model.} The typological values and modifiers come from European studies and expert judgement. A second estimate with ESRM20 fragility functions (Section~\ref{sec:esrm}) differs by a factor of 2.6 for moderate damage, so the method itself matters.
+\item \textbf{Validation.} One benchmark passes with a calibrated term, the 1999 hindcasts fail with a point source and improve with a finite fault, and the 2019 test shows a spatial misfit of about a factor of ten between western and northern Athens. The tag rule rests on two events whose inspection counts are lower bounds, and the 1999 tags do not follow it. Far from the source the model over-predicts. No Greek case has building-level damage data in this project. The out-of-sample tests that address this are pre-registered in Section~\ref{sec:prereg} but not yet run.
+\item \textbf{The survey experiment.} It runs on replicas built from the model's own statistics, with uniform building locations, approximate municipal centres and assumed shares of soft storeys and dual systems. The replica stock is about twice as damaging as the model's main case and its within-municipality spread of $V$ (0.13) is an outcome of these assumptions; a narrower real spread would raise the break-even sizes. True damage follows the model's own physics. The results answer the question for a world in which the model is right, and Section~\ref{sec:prereg} tests it on real data.
+\item \textbf{Assumed parameters.} $\tau$, $\phi$, the correlation range, IPE weights, the Afidnai epicentre, depth and dip angle, and $V$ modifiers are assumptions, and the most important are varied above.
+\item \textbf{Not modelled.} Aftershocks, fire, landslides, occupancy and casualties, and losses. Evacuation is not modelled here; it is the subject of a companion paper.
+\end{itemize}
+
+\section{Conclusion}
+A building-level earthquake damage model is only as good as what it knows about individual buildings. In Northern Athens it knows almost nothing: 94 of 24,199 footprints record their storeys and none their age. In replicas of the study area, QuakeTwin's ranking then does no better than distance to the fault at directing the first 500 inspections after an \Mw\ 6.4 Afidnai earthquake. It beats distance once about 400 buildings are surveyed, 200 if construction eras cluster within blocks and 50–100 if the regional stock data are biased, and its advantage grows with every further building, to 4.5 times distance's score at 3,200. No pre-earthquake survey can lift the share of damaged buildings found in the first 500 inspections above about 29\%, because shaking that varies within one earthquake over a few kilometres supplies two thirds of the scenario uncertainty. The damage model behind these results is open and tested, with its failures reported: Le Teil matches only with a calibrated term, the 1999 earthquake is under-predicted with a point source, and the 2019 pattern is too flat across Athens. The next steps are fixed in advance: the same ranking question on Italian building-level damage data, and a field survey of at least 400 buildings designed from these results.
+
+\appendix
+\section{Why the town totals are so uncertain}\label{app:var}
+\setcounter{equation}{0}\renewcommand{\theequation}{A.\arabic{equation}}\setcounter{table}{0}\renewcommand{\thetable}{A.\arabic{table}}
+Table~10 gives a 90\% range of 33–887 buildings with damage grade 3 or worse for the Afidnai scenario, a factor of about 27. This appendix derives where that spread comes from.
+
+\textbf{Two sources of randomness.} Let $X_i=1$ if building $i$ reaches grade 3 or worse, so that the town total is $N=\sum_i X_i$. Given the shaking $I_i=\bar I_i+\eta+\varepsilon_i$, each $X_i$ is a Bernoulli variable with probability $p_i=p(I_i)$. The law of total variance splits the spread into building-by-building chance and shaking uncertainty:
+\begin{equation}
+\operatorname{Var}N=\underbrace{\sum_i \mathbb{E}\left[p_i(1-p_i)\right]}_{\text{building chance}}+\underbrace{\operatorname{Var}\Big(\sum_i p_i\Big)}_{\text{shaking}}.
+\end{equation}
+The first term is at most $\mathbb{E}N$, a few hundred, while the second grows with the square of the town size. In a Monte Carlo check (below) the first term was under 3\% of the total variance in every case, so the town total is governed almost entirely by the shaking.
+
+\textbf{Linearising the damage curve.} Near the scenario intensity, $\ln p$ is close to linear in $I$:
+\begin{equation}
+p(I)\approx p(\bar I)\,e^{\beta (I-\bar I)},\qquad \beta=\frac{d\ln p}{dI}.
+\end{equation}
+For grade 3 or worse with $V=0.42$ and $\bar I=7.11$ (Section~9.4), the damage model of Section~7 gives $\beta=1.70$. The sensitivity run with one extra unit of intensity gives the same value, $\ln(1022/186)=1.70$. Then
+\begin{equation}
+\sum_i p_i \approx p(\bar I)\,e^{\beta\eta}\sum_i e^{\beta\varepsilon_i}.
+\end{equation}
+The inter-event term $\eta$ multiplies every building at once and contributes $\beta^2\tau^2$ to the variance of $\ln N$. The intra-event field is a sum of correlated lognormal terms. Matching its first two moments (the Fenton–Wilkinson approximation) gives
+\begin{equation}
+\sigma_{\ln N}^2\approx\beta^2\tau^2+\ln\Big\langle \exp\!\big(\beta^2\phi^2\rho(h)\big)\Big\rangle_{\text{pairs}},\qquad \rho(h)=e^{-3h/8.5\,\mathrm{km}},
+\end{equation}
+where the average is over pairs of buildings in the study box. When $\beta^2\phi^2$ is small this reduces to $\beta^2(\tau^2+\phi^2\bar\rho)$, with $\bar\rho$ the mean pairwise correlation. For uniformly spread buildings in the 5.0\,km $\times$ 5.3\,km box, $\bar\rho=0.43$.
+
+\textbf{What this shows.}
+\begin{itemize}
+\item The study box is small compared with the 8.5\,km correlation range, so the box behaves like only about $1/\bar\rho\approx2.3$ independent patches of shaking. The intra-event field therefore does not average out, and it supplies about two thirds of the variance of $\ln N$ (0.68 in the Fenton–Wilkinson form), against one third from $\tau$.
+\item This is why halving $\phi$ narrows the range most in Table~11, while halving $\tau$ narrows it less.
+\item Because $N$ is close to lognormal, its mean exceeds its median by about $e^{\sigma_{\ln N}^2/2}\approx1.5$. Mean-based totals are therefore about half as large again as the medians reported in this paper.
+\end{itemize}
+
+\textbf{Check.} Table~\ref{tab:var} compares the ratio of the 95th to the 5th percentile from the closed form, $e^{2\times1.645\,\sigma_{\ln N}}$, with a Monte Carlo simulation of a synthetic town (24,199 buildings on the same 250\,m grid, constant $V=0.42$ and median intensity 7.11, 3,000 realisations) and with the full model (Table~11). The closed form captures the ordering and most of the size of the spread, but falls 15–25\% short, because $\ln p$ curves upward: one extra unit raises $p$ by a factor of 6.5 in the damage model, more than $e^{1.70}=5.5$. The full model also mixes the two intensity equations and samples $V$, which the synthetic town does not.
+
+\begin{table}[h]
+\caption{Ratio of the 95th to the 5th percentile of buildings with damage grade 3 or worse, Afidnai scenario.}\label{tab:var}
+\small\centering
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Case & $\sigma_{\ln N}$ (closed form) & Closed form & Monte Carlo, synthetic town & Full model (Table 11)\\\midrule
+Main ($\tau=0.30$, $\phi=0.65$) & 0.90 & 19.4 & 23.1 & 25.2\\
+$\tau$ halved & 0.79 & 13.3 & 17.3 & 17.5\\
+$\phi$ halved & 0.63 & 7.9 & 8.4 & 9.3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Implication.} Narrowing the scenario range needs better knowledge of how shaking varies within one earthquake across a few kilometres, which is a site-response question (Section~\ref{sec:site}), more than more realisations or a better damage curve.
+
+\section*{Data and Code Availability}
+Code, pinned input snapshots with SHA-256 hashes, the tests and the scripts that generate every number, table and figure are archived at \confirm{repository URL and Zenodo DOI}, including \texttt{scripts/run\_marousi\_case.py}, \texttt{scripts/paper\_figures.py}, \texttt{scripts/validate\_marousi\_2019.py}, \confirm{full name of the DYFI residual script}, one script for each test in Section~\ref{sec:four}, the survey experiment (\texttt{voi/voi.py}, seed 20261213, 300 realisations, five replicas) and the scoring code for Section~\ref{sec:prereg} (\texttt{validation/protocol.py}). OSM data are © OpenStreetMap contributors (ODbL). ESRM20 exposure is CC BY 4.0, the Microsoft building footprints are ODbL, and the Sentinel-2 cloudless imagery used in the web twin is by EOX IT Services GmbH (CC BY-NC-SA 4.0).
+
+\section*{Conflict of Interest}
+The author founded Built to Include, a platform for reporting sidewalk barriers to municipalities, and developed QuakeTwin Care, a drill-timing tool for care centres. Neither is used in this paper. No organisation named in this paper funded or reviewed the work.
+
+\section*{Use of Generative AI}
+Claude (Anthropic) was used as an assistant that wrote much of the Python and JavaScript code under the author's direction, searched and summarised the literature, and helped draft this manuscript. An earlier version of the Le Teil work also evaluated Claude as a vision–language model for reading building attributes from street photographs. For this version, Claude also wrote the survey experiment and the variance analysis of Appendix~\ref{app:var} from the author's question, and reviewed the manuscript for consistency. The author checked the numbers against the code output and takes full responsibility for the content.
+
+\section*{References}
+\small
+\begin{enumerate}[label={[\arabic*]},leftmargin=2.2em,itemsep=1pt]
+\item A. Elenas. Athens earthquake of 7 September 1999: intensity measures and observed damages. \textit{ISET J. Earthquake Technol.}, 40(1):77–97, 2003.
+\item A. K. Eleftheriadou and A. I. Karabinis. Damage probability matrices derived from earthquake statistical data. \textit{Proc. 14th World Conf. Earthquake Engineering}, Beijing, paper 07-0201, 2008.
+\item A. Ganas et al. Domino-style earthquakes along blind normal faults in Northern Thessaly (Greece): kinematic evidence from field observations, seismology, SAR interferometry and GNSS. \textit{Bull. Geol. Soc. Greece}, 58:37–86, 2021.
+\item J. A. Jackson, J. Gagnepain, G. Houseman, G. C. P. King, P. Papadimitriou, C. Soufleris and J. Virieux. Seismicity, normal faulting, and the geomorphological development of the Gulf of Corinth (Greece): the Corinth earthquakes of February and March 1981. \textit{Earth Planet. Sci. Lett.}, 57:377–397, 1982.
+\item G.-A. Tselentis and J. Zahradnik. The Athens earthquake of 7 September 1999. \textit{Bull. Seismol. Soc. Am.}, 90(5):1143–1160, 2000.
+\item U.S. Geological Survey. Did You Feel It? community intensity, 1\,km geocoded cells, for 24 earthquakes of 2013–2025 felt in Athens, and ShakeMap version 10 for the 2021 Thessaly earthquake (event us7000df40). Accessed 6 December 2026.
+\item C. B. Worden, M. C. Gerstenberger, D. A. Rhoades and D. J. Wald. Probabilistic relationships between ground-motion parameters and Modified Mercalli intensity in California. \textit{Bull. Seismol. Soc. Am.}, 102(1):204–221, 2012.
+\item Greek Ministry of Infrastructure and Transport. Results of first-degree inspections after the 2021 Thessaly earthquakes, press releases as reported by iefimerida.gr and CNN Greece, 2021.
+\item D. M. Boore, J. P. Stewart, E. Seyhan and G. M. Atkinson. NGA-West2 equations for predicting PGA, PGV, and 5\% damped PSA for shallow crustal earthquakes. \textit{Earthquake Spectra}, 30(3):1057–1085, 2014.
+\item EFEHR. ESRM20 vulnerability models, fragility functions for various intensity measures (lognormal), repository esrm20\_vulnerability, CC BY 4.0. Accessed 7 December 2026.
+\item T. I. Allen, D. J. Wald and C. B. Worden. Intensity attenuation for active crustal regions. \textit{J. Seismol.}, 16:409–433, 2012. doi:10.1007/s10950-012-9278-7
+\item P. Aravena Pelizari, C. Geiß, P. Aguirre, H. Santa María, Y. Merino Peña and H. Taubenböck. Automated building characterization for seismic risk assessment using street-level imagery and deep learning. \textit{ISPRS J. Photogramm. Remote Sens.}, 180:370–386, 2021. doi:10.1016/j.isprsjprs.2021.07.004
+\item H. Crowley et al. European Seismic Risk Model (ESRM20). EFEHR Technical Report 002, v1.0.0, 2021. doi:10.7414/EUC-EFEHR-TR002-ESRM20
+\item S. Giovinazzi and S. Lagomarsino. A macroseismic method for the vulnerability assessment of buildings. \textit{Proc. 13th World Conf. Earthquake Engineering}, Vancouver, paper 896, 2004.
+\item D. Gonzalez et al. Automatic detection of building typology using deep learning methods on street level images. \textit{Build. Environ.}, 177:106805, 2020.
+\item N. Jayaram and J. W. Baker. Correlation model for spatially distributed ground-motion intensities. \textit{Earthquake Eng. Struct. Dyn.}, 38(15):1687–1708, 2009.
+\item A. J. Kappos. Seismic vulnerability and loss assessment for buildings in Greece. In P. Gueguen (ed.), \textit{Seismic Vulnerability of Structures}, pp.\ 111–159. Wiley-ISTE, 2013.
+\item Ch. Karakostas, V. Lekidis, A. Kappos, G. Panagopoulos, Ch. Kontoes and I. Keramitsoglou. Evaluation of seismic vulnerability of buildings in Athens and L'Aquila in the framework of the MASSIVE seismic mitigation system. \textit{Proc. 15th World Conf. Earthquake Engineering}, Lisbon, 2012.
+\item V. Kouskouna, A. Ganas, M. Kleanthi, I. Kassaras, N. Sakellariou, G. Sakkas, S. Valkaniotis, E. Manousou, G. Bozionelos, V. Tsironi, I. Karamitros, N. Tavoularis, Ch. Papaioannou and R. Bossu. Evaluation of macroseismic intensity, strong ground motion pattern and fault model of the 19 July 2019 \Mw\ 5.1 earthquake west of Athens. \textit{J. Seismol.}, 25(3):747–769, 2021. doi:10.1007/s10950-021-09990-3
+\item S. Lagomarsino and S. Giovinazzi. Macroseismic and mechanical models for the vulnerability and damage assessment of current buildings. \textit{Bull. Earthquake Eng.}, 4:415–443, 2006. doi:10.1007/s10518-006-9024-z
+\item E. Lekkas. The Athens earthquake (7 September 1999): intensity distribution and controlling factors. \textit{Engineering Geology}, 59:297–311, 2001.
+\item R. M. W. Musson, G. Grünthal and M. Stucchi. The comparison of macroseismic intensity scales. \textit{J. Seismol.}, 14:413–428, 2010.
+\item P. Papadimitriou et al. The \Mw\ = 6.0, 7 September 1999 Athens earthquake. \textit{Natural Hazards}, 27:15–33, 2002.
+\item I. D. Papanikolaou, D. I. Papanikolaou and E. L. Lekkas. Low slip-rate faults around big cities: a challenging threat. The Afidnai fault as a case study for the city of Athens. \textit{Proc. 14th World Conf. Earthquake Engineering}, Beijing, 2008.
+\item C. Papazachos and Ch. Papaioannou. The macroseismic field of the Balkan area. \textit{J. Seismol.}, 1:181–201, 1997.
+\item A. Schlupp, C. Sira, E. Maufroy, L. Provost, R. Dretzen, E. Bertrand, E. Beck and M. Schaming. EMS98 intensities distribution of the ``Le Teil'' earthquake, France, 11 November 2019 (\Mw\ 4.9) based on macroseismic surveys and field investigations. \textit{C. R. Géoscience}, 2021.
+\item K. Trevlopoulos, P. Gehl, C. Negulescu, H. Crowley and L. Danciu. Comparing components for seismic risk modelling using data from the 2019 Le Teil (France) earthquake. \textit{Nat. Hazards Earth Syst. Sci.}, 24:2383–2401, 2024.
+\item U.S. Geological Survey. M 5.3, 1 km NNE of Magoula, Greece, 2019-07-19 (event us70004nt3): Did You Feel It? community intensity, 1\,km geocoded cells (cdi\_geo\_1km.txt), 561 responses. Accessed 6 December 2026.
+\item G. Vallar, I. Chakkalakkal, T. Gao, S. Peppers, B. Stevenson and J. Bao. Quantum-enhanced digital twin platform for post-disaster transportation systems. \textit{Proc. IEEE 104th Vehicular Technology Conf. (VTC2026-Fall)}, Boston, 2026. doi:10.1109/VTC2026-Fall68024.2026.11758309
+\item Y. Wang et al. Digital twin approach for enhancing urban resilience: a cycle between virtual space and the real world. \textit{Resilient Cities and Structures}, 3(2):34–45, 2024. doi:10.1016/j.rcns.2024.06.002
+\item G. Weatherill, H. Crowley, A. Roullé, B. Tourlière, A. Lemoine, C. Gracianne, S. R. Kotha and F. Cotton. Modelling site response at regional scale for the 2020 European Seismic Risk Model (ESRM20). \textit{Bull. Earthquake Eng.}, 21:665–714, 2023. doi:10.1007/s10518-022-01526-5
+\item Οργανισμός Αντισεισμικού Σχεδιασμού και Προστασίας (OASP). Κριτήρια επιλογής χώρων καταφυγής, διαδρομών διαφυγής και σημάνσεων [in Greek]. 2025. \url{https://oasp.gr/sites/default/files/library/2025-09/}
+\item General Secretariat for Civil Protection and European Center for Forest Fires. Evacuation planning for people with disabilities [in Greek]. 2016. \url{https://civilprotection.gov.gr/sites/default/files/evacuationplan_amea.pdf}
+\item M. Dolce, A. Prota, B. Borzi, F. da Porto, S. Lagomarsino, G. Magenes, C. Moroni, A. Penna, M. Polese, E. Speranza, G. M. Verderame and G. Zuccaro. Observed damage database of past Italian earthquakes: the Da.D.O. WebGIS. \textit{Boll. Geofis. Teor. Appl.}, 60(2):141–164, 2019. doi:10.4430/bgta0254 \confirm{author list}
+\item C. Baggio, A. Bernardini, R. Colozza, L. Corazza, M. Della Bella, G. Di Pasquale, M. Dolce, A. Goretti, A. Martinelli, G. Orsini, F. Papa and G. Zuccaro. Field manual for post-earthquake damage and safety assessment and short term countermeasures (AeDES). JRC, EUR 22868 EN, 2007.
+\item M. Rota, A. Penna and C. L. Strobbia. Processing Italian damage data to derive typological fragility curves. \textit{Soil Dyn. Earthquake Eng.}, 28(10–11):933–947, 2008.
+\item G. W. Brier. Verification of forecasts expressed in terms of probability. \textit{Monthly Weather Review}, 78(1):1–3, 1950.
+\end{enumerate}
+\end{document}
